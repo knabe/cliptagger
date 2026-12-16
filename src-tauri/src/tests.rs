@@ -1,7 +1,7 @@
 //! Integration tests: real ffmpeg on short generated clips in temp dirs.
 
 use crate::core::Core;
-use crate::preview::{build_args, run_ffmpeg, Cancel, Encoder};
+use crate::preview::{aac_encoder, build_args, run_ffmpeg_limited, BuildError, Cancel, Encoder};
 use crate::queue::Host;
 use crate::tools::{probe_file, Tools};
 use crate::types::*;
@@ -307,6 +307,27 @@ fn hdr_hlg_is_tone_mapped_to_8bit_bt709() {
 }
 
 #[test]
+fn an_encoder_that_never_starts_is_stopped_but_a_slow_one_is_not() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let fake = |name: &str, body: &str| {
+        let p = d.path().join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Tools { ffmpeg: p, ffprobe: PathBuf::new() }
+    };
+    let run = |t: &Tools| run_ffmpeg_limited(t, &[], 1.0, &Cancel::default(), &mut |_| {}, Some(Duration::from_secs(1)));
+    // Keeps reporting, like a real ffmpeg whose encoder hangs, but never gets anywhere.
+    let stuck = fake("stuck", "while :; do echo frame=0; echo out_time_us=N/A; sleep 0.1; done");
+    let begun = Instant::now();
+    assert!(matches!(run(&stuck), Err(BuildError::Hung)));
+    assert!(begun.elapsed() < Duration::from_secs(10));
+    // Once something is encoded the limit no longer applies.
+    let slow = fake("slow", "echo frame=1; for i in 1 2 3 4 5; do sleep 0.4; echo frame=1; done");
+    assert!(run(&slow).is_ok());
+}
+
+#[test]
 fn keyframes_at_least_every_half_second_with_both_encoders() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("long_gop.mp4");
@@ -316,8 +337,9 @@ fn keyframes_at_least_every_half_second_with_both_encoders() {
     let probe = probe_file(&t, &p).unwrap();
     for enc in [Encoder::VideoToolbox, Encoder::X264] {
         let out = d.path().join(format!("{enc:?}.mp4"));
-        let args = build_args(&probe, &p, &out, enc);
-        match run_ffmpeg(&t, &args, probe.video.duration, &Cancel::default(), &mut |_| {}) {
+        let args = build_args(&probe, &p, &out, enc, aac_encoder(&t));
+        let limit = (enc == Encoder::VideoToolbox).then_some(Duration::from_secs(30));
+        match run_ffmpeg_limited(&t, &args, probe.video.duration, &Cancel::default(), &mut |_| {}, limit) {
             Ok(()) => {}
             Err(e) if enc == Encoder::VideoToolbox => {
                 eprintln!("VideoToolbox unavailable here, skipped: {e:?}");

@@ -1,7 +1,7 @@
 //! Writing the handoff folder. No Tauri: progress goes out through a callback.
 
 use crate::handoff::{self, HandoffClip, HandoffFile, HandoffFrames, HandoffProject, HandoffSource};
-use crate::preview::{hdr_filter, os, run_ffmpeg, BuildError, Cancel, FIT_1280};
+use crate::preview::{hdr_filter, os, run_ffmpeg, with_aac_fallback, BuildError, Cancel, FIT_1280};
 use crate::timing::{measure, plan_clip, read_timing, standard_rate, Plan, Rate};
 use crate::tools::{probe_file, Probe, Tools};
 use crate::store::{lock_file, EXPORT_LOCK_FILE};
@@ -28,6 +28,7 @@ impl From<BuildError> for Stop {
     fn from(e: BuildError) -> Stop {
         match e {
             BuildError::Cancelled => Stop::Cancelled,
+            BuildError::Hung => Stop::Failed("ffmpeg stopped responding.".to_owned()),
             BuildError::Failed(m) => Stop::Failed(m),
         }
     }
@@ -143,7 +144,7 @@ fn ordered_clips(project: &Project) -> Vec<&Clip> {
     clips
 }
 
-fn clip_args(probe: &Probe, src: &Path, out: &Path, rate: Rate, plan: &Plan) -> Vec<OsString> {
+fn clip_args(probe: &Probe, src: &Path, out: &Path, rate: Rate, plan: &Plan, aac: &str) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y"]
         .iter()
         .map(|s| os(s))
@@ -178,7 +179,7 @@ fn clip_args(probe: &Probe, src: &Path, out: &Path, rate: Rate, plan: &Plan) -> 
         a.extend(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"].iter().map(|s| os(s)));
     }
     if probe.audio_index.is_some() {
-        a.extend(["-c:a", "aac", "-b:a", "192k"].iter().map(|s| os(s)));
+        a.extend(["-c:a", aac, "-b:a", "192k"].iter().map(|s| os(s)));
     }
     // Exactly the planned frames. ffmpeg keeps a frame only if the cut is more than half a frame
     // past its time, so `-t` sits a quarter frame after the last frame's end; `-frames:v` is exact
@@ -241,7 +242,7 @@ fn make_clip(tools: &Tools, probe: &Probe, clip: &Clip, id: &str, tmp: &Path, ca
 
     let rel = format!("assets/clips/{id}.mp4");
     let out = tmp.join(&rel);
-    run_ffmpeg(tools, &clip_args(probe, src, &out, rate, &plan), 1.0, cancel, &mut |_| {})?;
+    with_aac_fallback(tools, |aac| run_ffmpeg(tools, &clip_args(probe, src, &out, rate, &plan, aac), 1.0, cancel, &mut |_| {}))?;
 
     // Describe the file as written, not as planned.
     let made = read_timing(tools, &out, 0, None)?;

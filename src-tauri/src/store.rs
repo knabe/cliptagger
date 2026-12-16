@@ -21,7 +21,15 @@ pub fn lock_wait() -> Duration {
 /// An exclusive OS lock, released when dropped (or when the process dies).
 #[derive(Debug)]
 pub struct FileLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for FileLock {
+    /// Closing the file is not enough: a process being started right now (an ffmpeg, say) holds a
+    /// copy of it for a moment, and with it the lock. Unlocking frees it for every copy.
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 fn open_lock_file(path: &Path) -> Result<File, String> {
@@ -40,7 +48,7 @@ pub fn lock_file(path: &Path, wait: Duration, busy: &str) -> Result<FileLock, St
     let end = Instant::now() + wait;
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(FileLock { _file: file }),
+            Ok(()) => return Ok(FileLock { file }),
             Err(TryLockError::WouldBlock) => {
                 if Instant::now() >= end {
                     return Err(busy.to_owned());

@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// Keyframe spacing we ask for. A frame can only be forced at its own timestamp, so the
@@ -14,6 +14,10 @@ use std::time::{Duration, Instant};
 pub const KEYFRAME_INTERVAL: f64 = 0.4;
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(200);
 const STDERR_TAIL_BYTES: usize = 8192;
+/// VideoToolbox can hang while starting (seen in virtual Macs) and never report an error.
+const HARDWARE_START_LIMIT: Duration = Duration::from_secs(30);
+/// Set once VideoToolbox has hung, so later previews do not wait for it again.
+static HARDWARE_HUNG: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Encoder {
@@ -24,6 +28,8 @@ pub enum Encoder {
 #[derive(Debug)]
 pub enum BuildError {
     Cancelled,
+    /// Killed because nothing was encoded within the start limit.
+    Hung,
     Failed(String),
 }
 
@@ -52,6 +58,20 @@ pub fn os(s: &str) -> OsString {
     OsString::from(s)
 }
 
+/// The AAC encoder to try first. ffmpeg 9.1's own `aac` can loop forever on some sound, so prefer
+/// Apple's where this ffmpeg has it. `aac` stays the fallback if Apple's refuses a file.
+pub fn aac_encoder(tools: &Tools) -> &'static str {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    let apple = *FOUND.get_or_init(|| {
+        Command::new(&tools.ffmpeg)
+            .args(["-hide_banner", "-nostdin", "-encoders"])
+            .stdin(Stdio::null())
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().any(|w| w == "aac_at"))
+    });
+    if apple { "aac_at" } else { "aac" }
+}
+
 /// Tone-map filters for an HDR source to BT.709 SDR (empty for SDR). Shared by previews and export.
 pub fn hdr_filter(probe: &Probe) -> Option<String> {
     if !probe.video.hdr {
@@ -78,7 +98,7 @@ pub fn video_filter(probe: &Probe) -> String {
     f
 }
 
-pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder) -> Vec<OsString> {
+pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder, aac: &str) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y", "-i"]
         .iter()
         .map(|s| os(s))
@@ -107,7 +127,7 @@ pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder) -> Vec<Os
     // which cuts the last frame short.
     a.extend(["-bsf:v", "setts=pts='if(eq(N,0),min(PTS,0),PTS)':dts='if(eq(N,0),min(DTS,0),DTS)'"].iter().map(|s| os(s)));
     if probe.audio_index.is_some() {
-        a.extend(["-c:a", "aac", "-b:a", "160k"].iter().map(|s| os(s)));
+        a.extend(["-c:a", aac, "-b:a", "160k"].iter().map(|s| os(s)));
     }
     a.extend(["-movflags", "+faststart", "-f", "mp4"].iter().map(|s| os(s)));
     a.push(out.into());
@@ -128,6 +148,18 @@ pub fn run_ffmpeg(
     duration: f64,
     cancel: &Cancel,
     on_progress: &mut dyn FnMut(f64),
+) -> Result<(), BuildError> {
+    run_ffmpeg_limited(tools, args, duration, cancel, on_progress, None)
+}
+
+/// As `run_ffmpeg`, but fails if no output has been encoded within `start_limit`.
+pub fn run_ffmpeg_limited(
+    tools: &Tools,
+    args: &[OsString],
+    duration: f64,
+    cancel: &Cancel,
+    on_progress: &mut dyn FnMut(f64),
+    start_limit: Option<Duration>,
 ) -> Result<(), BuildError> {
     let mut child = Command::new(&tools.ffmpeg)
         .args(args)
@@ -166,6 +198,10 @@ pub fn run_ffmpeg(
         tail
     });
 
+    // ffmpeg reports progress twice a second even when an encoder hangs, so the limit is checked here.
+    let begun = Instant::now();
+    let mut encoding = false;
+    let mut hung = false;
     if let Some(out) = stdout {
         let mut last = Instant::now() - PROGRESS_MIN_INTERVAL;
         let mut last_value = -1.0f64;
@@ -174,6 +210,17 @@ pub fn run_ffmpeg(
                 .strip_prefix("out_time_us=")
                 .or_else(|| line.strip_prefix("out_time_ms="))
                 .and_then(|v| v.trim().parse::<f64>().ok());
+            encoding |= us.is_some_and(|us| us > 0.0)
+                || line.strip_prefix("frame=").and_then(|v| v.trim().parse::<u64>().ok()).is_some_and(|n| n > 0);
+            if !encoding
+                && !hung
+                && start_limit.is_some_and(|l| begun.elapsed() >= l)
+                && let Ok(mut g) = cancel.child.lock()
+                && let Some(c) = g.as_mut()
+            {
+                hung = true;
+                let _ = c.kill();
+            }
             if let Some(us) = us {
                 let p = (us / 1e6 / duration).clamp(0.0, 1.0);
                 if p != last_value && last.elapsed() >= PROGRESS_MIN_INTERVAL {
@@ -194,6 +241,9 @@ pub fn run_ffmpeg(
     if cancel.is_cancelled() {
         return Err(BuildError::Cancelled);
     }
+    if hung {
+        return Err(BuildError::Hung);
+    }
     if status.success() {
         Ok(())
     } else {
@@ -203,6 +253,15 @@ pub fn run_ffmpeg(
             if msg.is_empty() { "" } else { ":\n" },
             msg
         )))
+    }
+}
+
+/// Run `encode` with the preferred AAC encoder, and once more with ffmpeg's own if that fails.
+pub fn with_aac_fallback(tools: &Tools, mut encode: impl FnMut(&str) -> Result<(), BuildError>) -> Result<(), BuildError> {
+    let aac = aac_encoder(tools);
+    match encode(aac) {
+        Err(BuildError::Failed(_)) if aac != "aac" => encode("aac"),
+        other => other,
     }
 }
 
@@ -216,13 +275,17 @@ pub fn build_preview(
     on_progress: &mut dyn FnMut(f64),
 ) -> Result<(), BuildError> {
     let duration = probe.video.duration;
-    let first = build_args(probe, src, out, Encoder::VideoToolbox);
-    match run_ffmpeg(tools, &first, duration, cancel, on_progress) {
-        Err(BuildError::Failed(_)) => {
-            let _ = std::fs::remove_file(out);
-            let second = build_args(probe, src, out, Encoder::X264);
-            run_ffmpeg(tools, &second, duration, cancel, on_progress)
+    if !HARDWARE_HUNG.load(Ordering::Relaxed) {
+        let args = build_args(probe, src, out, Encoder::VideoToolbox, aac_encoder(tools));
+        match run_ffmpeg_limited(tools, &args, duration, cancel, on_progress, Some(HARDWARE_START_LIMIT)) {
+            Err(BuildError::Failed(_)) => {}
+            Err(BuildError::Hung) => HARDWARE_HUNG.store(true, Ordering::Relaxed),
+            other => return other,
         }
-        other => other,
+        let _ = std::fs::remove_file(out);
     }
+    with_aac_fallback(tools, |aac| {
+        let args = build_args(probe, src, out, Encoder::X264, aac);
+        run_ffmpeg(tools, &args, duration, cancel, on_progress)
+    })
 }

@@ -267,6 +267,7 @@ fn run_job(shared: &Shared, video: &Video, project_id: &str, dir: &Path, generat
                 match build_preview(&tools, &probe, src, &partial, cancel, &mut on_progress) {
                     Ok(()) => Outcome::Built,
                     Err(BuildError::Cancelled) => Outcome::Cancelled,
+                    Err(BuildError::Hung) => Outcome::Failed("ffmpeg stopped responding.".to_owned()),
                     Err(BuildError::Failed(m)) => Outcome::Failed(m),
                 }
             }

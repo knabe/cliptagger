@@ -113,6 +113,31 @@ fn a_held_lock_gives_a_readable_error_and_a_no_op_does_not_bump_the_revision() {
 }
 
 #[test]
+fn a_released_lock_is_free_at_once_while_other_processes_start() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("lock");
+    let stop = AtomicBool::new(false);
+    let busy = std::thread::scope(|sc| {
+        for _ in 0..4 {
+            sc.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = std::process::Command::new("/usr/bin/true").status();
+                }
+            });
+        }
+        let end = std::time::Instant::now() + Duration::from_secs(2);
+        let mut busy = 0;
+        while std::time::Instant::now() < end {
+            busy += crate::store::lock_file(&path, Duration::ZERO, "busy").is_err() as u32;
+        }
+        stop.store(true, Ordering::Relaxed);
+        busy
+    });
+    assert_eq!(busy, 0, "a starting process kept the released lock");
+}
+
+#[test]
 fn change_clips_merges_by_clip_and_validates_only_the_result() {
     let d = tempfile::tempdir().unwrap();
     let clip_file = crate::tests::base_clip(d.path(), "a.mp4");
