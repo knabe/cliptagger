@@ -3,8 +3,8 @@
 
 fn main() {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    // A known command (or --help) runs the command-line tool and never touches Tauri or AppKit.
-    // Anything else, such as the -psn_... Finder passes, opens the app.
+    // A command, right or mistyped, or an option such as --help runs the command-line tool and never touches Tauri or AppKit.
+    // No arguments, or others such as the -psn_... Finder passes, opens the app.
     if cliptagger_lib::cli::is_cli(&args) {
         std::process::exit(cliptagger_lib::cli::run(args));
     }

@@ -12,41 +12,26 @@ You can tag by hand, or let Claude, Codex or another agent look through the foot
 
 ## Quick start
 
-You need [Rust](https://rustup.rs), Node.js 22 or newer and [ffmpeg](https://ffmpeg.org).
+**1. Install the app**
 
-**1. Build the app**
+Download it from the [latest release](https://github.com/knabe/cliptagger/releases/latest).
 
-On a Mac, first run `brew install ffmpeg` and `xcode-select --install`, then:
+**Mac** (macOS on Apple silicon or Intel): open the `.dmg` and drag ClipTagger to Applications, then run `brew install ffmpeg`. The app is not signed with an Apple developer account, so macOS blocks it the first time. Open it once, then go to System Settings > Privacy & Security and choose **Open Anyway**.
 
-```bash
-git clone https://github.com/knabe/cliptagger
-cd cliptagger
-npm install
-npm run tauri build
-cp -R src-tauri/target/release/bundle/macos/ClipTagger.app /Applications/
-```
-
-On Ubuntu 24.04:
+**Ubuntu 24.04**: this also installs ffmpeg.
 
 ```bash
-sudo apt install build-essential curl file ffmpeg libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
-git clone https://github.com/knabe/cliptagger
-cd cliptagger
-npm install
-npm run tauri build
-sudo apt install ./src-tauri/target/release/bundle/deb/*.deb
+sudo apt install ./ClipTagger_*_linux_amd64.deb
 ```
 
-On Arch:
+**Arch**:
 
 ```bash
-sudo pacman -S --needed base-devel ffmpeg webkit2gtk-4.1 librsvg gst-plugins-base gst-plugins-good gst-libav
-git clone https://github.com/knabe/cliptagger
-cd cliptagger
-npm install
-npm run tauri build
-sudo cp -r src-tauri/target/release/bundle/deb/ClipTagger_*/data/usr/{bin,share} /usr/local/
+sudo pacman -S --needed ffmpeg webkit2gtk-4.1 gst-plugins-base gst-plugins-good gst-libav
+sudo tar -xzf ClipTagger_*_linux_x86_64.tar.gz -C /usr/local
 ```
+
+Or [build it yourself](#build-from-source).
 
 **2. Give your agent the skills**
 
@@ -126,11 +111,49 @@ Original videos are never changed. ClipTagger has no account, upload or tracking
 
 ## Status
 
-Early version, built and tested on Apple silicon. Linux support is new: it has been tested on Ubuntu 24.04 in a virtual screen and on an Arch desktop (Omarchy, Wayland). Bug reports are welcome, especially with phone footage: please include the output of `ffprobe` for the file.
+Early version, built and tested on Apple silicon. The Mac download also contains an Intel build, which nobody has tried yet. Linux support is new: it has been tested on Ubuntu 24.04 in a virtual screen and on an Arch desktop (Omarchy, Wayland). Bug reports are welcome, especially with phone footage: please include the output of `ffprobe` for the file.
+
+## Build from source
+
+You need [Rust](https://rustup.rs), Node.js 22 or newer and [ffmpeg](https://ffmpeg.org).
+
+On a Mac, first run `brew install ffmpeg` and `xcode-select --install`, then:
+
+```bash
+git clone https://github.com/knabe/cliptagger
+cd cliptagger
+npm install
+npm run tauri build
+cp -R src-tauri/target/release/bundle/macos/ClipTagger.app /Applications/
+```
+
+On Ubuntu 24.04:
+
+```bash
+sudo apt install build-essential curl file ffmpeg libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+git clone https://github.com/knabe/cliptagger
+cd cliptagger
+npm install
+npm run tauri build
+sudo apt install ./src-tauri/target/release/bundle/deb/*.deb
+```
+
+On Arch:
+
+```bash
+sudo pacman -S --needed base-devel ffmpeg webkit2gtk-4.1 librsvg gst-plugins-base gst-plugins-good gst-libav
+git clone https://github.com/knabe/cliptagger
+cd cliptagger
+npm install
+npm run tauri build
+sudo cp -r src-tauri/target/release/bundle/deb/ClipTagger_*/data/usr/{bin,share} /usr/local/
+```
 
 ## Development
 
 `npm run tauri dev` runs the app. [CLAUDE.md](CLAUDE.md) has the project rules and checks, and [docs/architecture.md](docs/architecture.md) explains how it fits together.
+
+To release: set the new version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `.claude-plugin/plugin.json`, merge, then push a tag such as `v0.2.0`. GitHub builds the downloads into a draft release to check and publish.
 
 ## License
 
