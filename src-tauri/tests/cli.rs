@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_cliptagger");
 
 fn ffmpeg_path() -> PathBuf {
-    for d in ["/opt/homebrew/bin", "/usr/local/bin"] {
+    for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
         let p = Path::new(d).join("ffmpeg");
         if p.exists() {
             return p;

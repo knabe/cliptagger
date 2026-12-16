@@ -1,6 +1,6 @@
 # ClipTagger
 
-Mac desktop app (Tauri 2: Rust backend, plain TypeScript UI) for making a project from several videos, scrubbing them, tagging clips with descriptions, and exporting a handoff folder for any agentic video editor (HyperFrames, Remotion, ffmpeg or others). Keep `clips.json` free of editor-specific fields; editor examples belong in `HANDOFF.md`.
+Mac and Linux desktop app (Tauri 2: Rust backend, plain TypeScript UI) for making a project from several videos, scrubbing them, tagging clips with descriptions, and exporting a handoff folder for any agentic video editor (HyperFrames, Remotion, ffmpeg or others). Keep `clips.json` free of editor-specific fields; editor examples belong in `HANDOFF.md`.
 
 ## Delegation and models
 

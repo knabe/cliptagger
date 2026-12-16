@@ -1,3 +1,4 @@
+import { initPreviews } from "./api.ts";
 import { errorMessage } from "./core/errors.ts";
 import { h } from "./dom.ts";
 import { initSession } from "./session.ts";
@@ -11,6 +12,7 @@ async function boot() {
   try {
     // Subscribe to video-status (and drops) before anything can create/open a project.
     await initSession();
+    await initPreviews();
   } catch (e) {
     const p = h("p", "inline-error", `Could not connect to the app backend: ${errorMessage(e)}`);
     p.setAttribute("role", "alert");

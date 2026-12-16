@@ -151,7 +151,15 @@ export function onFileDrop(cb: (ev: DropEvent) => void): Promise<UnlistenFn> {
   });
 }
 
-export const previewUrl = (previewPath: string) => convertFileSrc(previewPath);
+let previewBase: string | null = null;
+
+/** Call once before any preview is shown. On Linux previews come from the app's own local server. */
+export async function initPreviews(): Promise<void> {
+  previewBase = await call<string | null>("preview_base");
+}
+
+export const previewUrl = (previewPath: string) =>
+  previewBase === null ? convertFileSrc(previewPath) : previewBase + previewPath.slice(previewPath.lastIndexOf("/") + 1);
 
 const VIDEO_EXTENSIONS = [
   "mp4", "mov", "m4v", "mkv", "avi", "webm", "mts", "m2ts", "mxf", "mpg", "mpeg", "3gp",

@@ -1,3 +1,4 @@
+import { isMac } from "./platform.ts";
 import { getState } from "./state.ts";
 
 export interface KeyActions {
@@ -40,8 +41,9 @@ export function installKeys(a: KeyActions): void {
     getState().screen === "workspace" && !isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
 
   window.addEventListener("keydown", (e) => {
-    // Cmd+Z restores the last deleted clip (never while typing, where it undoes text).
-    if (e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "z") {
+    // Cmd+Z (Ctrl+Z on Linux) restores the last deleted clip (never while typing, where it undoes text).
+    const [mod, other] = isMac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+    if (mod && !other && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
       if (getState().screen === "workspace" && !isTyping(e.target) && getState().undo) {
         a.undo();
         e.preventDefault();

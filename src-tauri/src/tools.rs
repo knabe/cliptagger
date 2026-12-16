@@ -11,7 +11,8 @@ pub struct Tools {
     pub ffprobe: PathBuf,
 }
 
-const FALLBACK_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+const FALLBACK_DIRS: [&str; 4] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/home/linuxbrew/.linuxbrew/bin"];
+const INSTALL: &str = if cfg!(target_os = "macos") { "brew install ffmpeg" } else { "sudo apt install ffmpeg" };
 
 fn is_executable(p: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -20,7 +21,7 @@ fn is_executable(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// PATH first, then the Homebrew locations (an app opened from Finder has no Homebrew PATH).
+/// PATH first, then the usual locations (an app opened from Finder has no Homebrew PATH).
 fn find_tool(name: &str) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(path) = std::env::var_os("PATH") {
@@ -37,8 +38,9 @@ impl Tools {
     pub fn locate() -> Result<Tools, String> {
         let missing = |name: &str| {
             format!(
-                "{name} was not found. Install ffmpeg (for example with `brew install ffmpeg`). \
-                 Looked in PATH, /opt/homebrew/bin and /usr/local/bin."
+                "{name} was not found. Install ffmpeg (for example with `{INSTALL}`). \
+                 Looked in PATH, {}.",
+                FALLBACK_DIRS.join(", ")
             )
         };
         let ffmpeg = find_tool("ffmpeg").ok_or_else(|| missing("ffmpeg"))?;

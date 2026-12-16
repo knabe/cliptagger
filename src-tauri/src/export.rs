@@ -396,9 +396,15 @@ pub fn run_export(
     Ok(ExportResult { dir: final_dir.to_string_lossy().into_owned(), clip_count: total, suggestions_left_out: left_out })
 }
 
-/// The command that shows `path` in Finder.
+/// The command that shows `path`: selected in Finder, or opened in the Linux file manager.
 pub fn reveal_command(path: &Path) -> std::process::Command {
-    let mut c = std::process::Command::new("/usr/bin/open");
-    c.arg("-R").arg(path);
-    c
+    if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("/usr/bin/open");
+        c.arg("-R").arg(path);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(path);
+        c
+    }
 }

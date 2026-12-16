@@ -105,7 +105,8 @@ pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder, aac: &str
     a.extend([os("-force_key_frames"), format!("expr:gte(t,n_forced*{KEYFRAME_INTERVAL})").into()]);
     match enc {
         Encoder::VideoToolbox => a.extend(["-c:v", "h264_videotoolbox", "-b:v", "6M", "-tag:v", "avc1"].iter().map(|s| os(s))),
-        Encoder::X264 => a.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-profile:v", "high", "-tag:v", "avc1"].iter().map(|s| os(s))),
+        // No B-frames: with them, moving the first packet below shortens the track by a frame or two.
+        Encoder::X264 => a.extend(["-c:v", "libx264", "-bf", "0", "-preset", "veryfast", "-crf", "23", "-profile:v", "high", "-tag:v", "avc1"].iter().map(|s| os(s))),
     }
     a.extend(["-pix_fmt", "yuv420p"].iter().map(|s| os(s)));
     if probe.video.hdr {
@@ -254,7 +255,7 @@ pub fn with_aac_fallback(tools: &Tools, mut encode: impl FnMut(&str) -> Result<(
     }
 }
 
-/// Build `out` (written in place; the caller renames it). Tries VideoToolbox, then libx264.
+/// Build `out` (written in place; the caller renames it). Tries VideoToolbox on a Mac, then libx264.
 pub fn build_preview(
     tools: &Tools,
     probe: &Probe,
@@ -267,7 +268,7 @@ pub fn build_preview(
     let duration = probe.video.duration;
     let hdr = hdr_filter(probe, cache).map_err(BuildError::Failed)?;
     let hdr = hdr.as_deref();
-    if !HARDWARE_HUNG.load(Ordering::Relaxed) {
+    if cfg!(target_os = "macos") && !HARDWARE_HUNG.load(Ordering::Relaxed) {
         let args = build_args(probe, src, out, Encoder::VideoToolbox, aac_encoder(tools), hdr);
         match run_ffmpeg_limited(tools, &args, duration, cancel, on_progress, Some(HARDWARE_START_LIMIT)) {
             Err(BuildError::Failed(_)) => {}

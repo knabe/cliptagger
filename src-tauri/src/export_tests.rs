@@ -749,11 +749,16 @@ fn a_failing_clip_keeps_the_old_handoff() {
 }
 
 #[test]
-fn reveal_runs_open_with_r_and_the_path() {
+fn reveal_passes_the_path_as_one_argument() {
     let c = reveal_command(Path::new("/tmp/some project/handoff"));
-    assert_eq!(c.get_program(), "/usr/bin/open");
     let args: Vec<_> = c.get_args().collect();
-    assert_eq!(args, ["-R", "/tmp/some project/handoff"]);
+    if cfg!(target_os = "macos") {
+        assert_eq!(c.get_program(), "/usr/bin/open");
+        assert_eq!(args, ["-R", "/tmp/some project/handoff"]);
+    } else {
+        assert_eq!(c.get_program(), "xdg-open");
+        assert_eq!(args, ["/tmp/some project/handoff"]);
+    }
     let d = tempfile::tempdir().unwrap();
     let (_h, core) = new_core();
     assert!(core.handoff_path().is_err());

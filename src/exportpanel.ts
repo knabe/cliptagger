@@ -1,5 +1,6 @@
 import { exportBlock, isSuggested } from "./core/clips.ts";
 import { button, h, setText } from "./dom.ts";
+import { isMac } from "./platform.ts";
 import type { AppState } from "./state.ts";
 
 export interface ExportActions {
@@ -43,7 +44,7 @@ export function createExportPanel(actions: ExportActions): { el: HTMLElement; re
   result.setAttribute("role", "status");
   const resultText = h("p", "export-line");
   const resultRow = h("div", "export-actions");
-  const showBtn = button("Show in Finder", "btn btn-small", actions.reveal);
+  const showBtn = button(isMac ? "Show in Finder" : "Open folder", "btn btn-small", actions.reveal);
   const dismiss = button("Dismiss", "btn btn-small", actions.dismiss);
   resultRow.append(showBtn, dismiss);
   result.append(resultText, resultRow);

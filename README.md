@@ -2,7 +2,7 @@
 
 **Tag the good parts of your footage, then hand them to any AI video editor.**
 
-ClipTagger is a small Mac app. Add your videos, scrub through them, mark the clips worth using and describe them. It exports a folder that a coding agent can edit from in [HyperFrames](https://github.com/heygen-com/hyperframes), [Remotion](https://www.remotion.dev), ffmpeg or anything else that takes MP4 files.
+ClipTagger is a small app for Mac and Linux. Add your videos, scrub through them, mark the clips worth using and describe them. It exports a folder that a coding agent can edit from in [HyperFrames](https://github.com/heygen-com/hyperframes), [Remotion](https://www.remotion.dev), ffmpeg or anything else that takes MP4 files.
 
 You can tag by hand, or let Claude, Codex or another agent look through the footage and suggest clips while you watch them arrive in the app.
 
@@ -12,9 +12,11 @@ You can tag by hand, or let Claude, Codex or another agent look through the foot
 
 ## Quick start
 
-You need a Mac, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`), [Rust](https://rustup.rs), Node.js 22 or newer, and Apple's command line tools (`xcode-select --install`).
+You need [Rust](https://rustup.rs), Node.js 22 or newer and [ffmpeg](https://ffmpeg.org).
 
 **1. Build the app**
+
+On a Mac, first run `brew install ffmpeg` and `xcode-select --install`, then:
 
 ```bash
 git clone https://github.com/knabe/cliptagger
@@ -22,6 +24,17 @@ cd cliptagger
 npm install
 npm run tauri build
 cp -R src-tauri/target/release/bundle/macos/ClipTagger.app /Applications/
+```
+
+On Ubuntu 24.04:
+
+```bash
+sudo apt install build-essential curl file ffmpeg libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+git clone https://github.com/knabe/cliptagger
+cd cliptagger
+npm install
+npm run tauri build
+sudo apt install ./src-tauri/target/release/bundle/deb/*.deb
 ```
 
 **2. Give your agent the skills**
@@ -73,6 +86,8 @@ The app doubles as a command line tool, which is what the skill uses:
 /Applications/ClipTagger.app/Contents/MacOS/cliptagger show --project ~/Videos/"Shop Tour"
 ```
 
+On Linux the command is just `cliptagger`.
+
 Agents see the footage as contact sheets with the time under every frame. Their clips arrive as suggestions, and only clips you accept are exported. The app can stay open while they work. Agents see still frames only, so check their cut points and don't expect them to judge motion or sound. See [docs/agent-cli.md](docs/agent-cli.md).
 
 ## What you get
@@ -95,7 +110,7 @@ Original videos are never changed. ClipTagger has no account, upload or tracking
 
 ## Status
 
-Early version, Mac only, built and tested on Apple silicon. Bug reports are welcome, especially with phone footage: please include the output of `ffprobe` for the file.
+Early version, built and tested on Apple silicon. Linux support is new: it has been tested on Ubuntu 24.04 in a virtual screen, not yet on a real desktop. Bug reports are welcome, especially with phone footage: please include the output of `ffprobe` for the file.
 
 ## Development
 

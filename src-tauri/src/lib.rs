@@ -5,6 +5,8 @@ mod export;
 mod frames;
 mod handoff;
 mod hdr;
+#[cfg(any(target_os = "linux", test))]
+mod media;
 mod preview;
 mod project;
 mod queue;
@@ -29,6 +31,8 @@ use tauri::{Emitter, Manager, RunEvent, State};
 
 struct TauriHost {
     app: tauri::AppHandle,
+    #[cfg(target_os = "linux")]
+    media: Arc<media::MediaServer>,
 }
 
 impl Host for TauriHost {
@@ -36,6 +40,8 @@ impl Host for TauriHost {
         let _ = self.app.emit("video-status", event);
     }
     fn allow_previews(&self, dir: &Path) {
+        #[cfg(target_os = "linux")]
+        self.media.serve(dir);
         // Only this project's previews. Tauri cannot revoke an allowed directory (forbidding
         // it would block reopening the same project), so earlier projects stay readable until quit.
         let _ = self.app.asset_protocol_scope().allow_directory(dir, true);
@@ -101,14 +107,26 @@ fn cancel_export(core: Shared<'_>) {
     core.cancel_export();
 }
 
+/// What to put in front of a preview's file name to play it, or null where `asset:` links work.
+#[tauri::command]
+fn preview_base(app: tauri::AppHandle) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    return app.try_state::<Arc<media::MediaServer>>().map(|m| m.base().to_owned());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
 #[tauri::command]
 async fn reveal_handoff(core: Shared<'_>) -> Result<(), String> {
     blocking(&core, |c| {
         let path = c.handoff_path()?;
         let status = export::reveal_command(&path)
             .status()
-            .map_err(|e| format!("Could not open Finder: {e}"))?;
-        if status.success() { Ok(()) } else { Err(format!("Finder could not show {}.", path.display())) }
+            .map_err(|e| format!("Could not open the file manager: {e}"))?;
+        if status.success() { Ok(()) } else { Err(format!("The file manager could not show {}.", path.display())) }
     })
     .await
 }
@@ -118,7 +136,15 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let host = Arc::new(TauriHost { app: app.handle().clone() });
+            #[cfg(target_os = "linux")]
+            let media = Arc::new(media::MediaServer::start()?);
+            #[cfg(target_os = "linux")]
+            app.manage(media.clone());
+            let host = Arc::new(TauriHost {
+                app: app.handle().clone(),
+                #[cfg(target_os = "linux")]
+                media,
+            });
             let core = Arc::new(Core::new(host));
             app.manage(core.clone());
             // Notice changes made by the agent tool: once a second, until the app quits.
@@ -142,6 +168,7 @@ pub fn run() {
             save_details,
             export_handoff,
             cancel_export,
+            preview_base,
             reveal_handoff
         ])
         .build(tauri::generate_context!())

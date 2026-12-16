@@ -212,7 +212,7 @@ fn a_video_that_starts_late_has_a_picture_at_zero() {
     ffmpeg(&[
         "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
         "-itsoffset", "0.2", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=3",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", s(&p),
+        "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", s(&p),
     ]);
     let times = |path: &Path| -> Vec<f64> {
         let out = Command::new(&tools().ffprobe)
@@ -525,17 +525,18 @@ pub(crate) fn long_clip(dir: &Path) -> PathBuf {
 }
 
 fn assert_no_ffmpeg_and_no_partials(dir: &Path) {
+    // The worker deletes the partial file just after its ffmpeg is gone, so wait for both.
+    let partials = || -> Vec<PathBuf> {
+        std::fs::read_dir(dir.join("proj/cache/previews"))
+            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "partial")).collect())
+            .unwrap_or_default()
+    };
     let end = Instant::now() + Duration::from_secs(5);
-    while pgrep(s(dir)) && Instant::now() < end {
+    while (pgrep(s(dir)) || !partials().is_empty()) && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(!pgrep(s(dir)), "an ffmpeg for {} is still running", dir.display());
-    let previews = dir.join("proj/cache/previews");
-    if let Ok(rd) = std::fs::read_dir(previews) {
-        for e in rd.flatten() {
-            assert!(e.path().extension().is_none_or(|x| x != "partial"), "leftover {:?}", e.path());
-        }
-    }
+    assert!(partials().is_empty(), "leftover {:?}", partials());
 }
 
 fn start_long_build(core: &Core, dir: &Path) -> Video {

@@ -1,6 +1,7 @@
 import { button, h, setText } from "./dom.ts";
 import { createClipPanel } from "./clippanel.ts";
 import { createExportPanel, type ExportActions } from "./exportpanel.ts";
+import { isMac } from "./platform.ts";
 import type { AppState } from "./state.ts";
 import * as tagging from "./tagging.ts";
 
@@ -19,7 +20,7 @@ const SHORTCUTS: [string, string][] = [
   ["Enter", "Add a clip from the marks, then type its description"],
   ["A / X", "Accept / reject the selected suggestion and show the next one"],
   ["Esc", "Clear the marks of this video"],
-  ["Cmd + Z", "Undo deleting a clip"],
+  [isMac ? "Cmd + Z" : "Ctrl + Z", "Undo deleting a clip"],
   ["?", "Show or hide this list"],
   ["In a text field", "Enter saves and returns to the player; Shift+Enter adds a line; Enter or comma adds a tag"],
 ];

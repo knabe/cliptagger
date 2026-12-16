@@ -37,7 +37,8 @@ JSON is camelCase on both sides. Times are seconds (float) from the start of the
 | `save_details` | `name, brief` | `Project` |
 | `export_handoff` | none | `ExportResult`; resolves when finished; one at a time; uses the last saved project |
 | `cancel_export` | none | nothing; the pending `export_handoff` fails with exactly `Export cancelled.` |
-| `reveal_handoff` | none | nothing; shows the open project's `handoff/` in Finder |
+| `preview_base` | none | `string` to put before a preview's file name, or `null` to use `asset:` links |
+| `reveal_handoff` | none | nothing; shows the open project's `handoff/` in Finder, or opens it in the Linux file manager |
 
 Import and probing run off the main thread. The backend holds one open project.
 
@@ -51,9 +52,9 @@ The UI must subscribe before it creates or opens a project, and ignore events fr
 
 ## Previews
 
-One at a time, H.264 (`h264_videotoolbox`, falling back to `libx264` if it fails or encodes nothing for 30 s) + AAC MP4 (`aac_at`, falling back to `aac`, which can loop forever in ffmpeg 9.1), yuv420p, fitted within 1280x1280 (so 1280x720 or 720x1280), never upscaled, even dimensions, rotation applied. Source timestamps are kept (`-fps_mode passthrough`), except that a first frame later than 0 is shown from 0, as in the export. A keyframe at least every 0.5 s by time, `+faststart`. HDR is tone-mapped to BT.709 with a colour table the app writes to `cache/hdr-*.cube` (`lut3d`), because Homebrew's ffmpeg has no `zscale`; exports and contact sheets use the same table. Built as a `.partial` file, then renamed. Switching project or removing the video kills its ffmpeg; quitting leaves none running.
+One at a time, H.264 (`h264_videotoolbox` on a Mac, falling back to `libx264` if it fails or encodes nothing for 30 s) + AAC MP4 (`aac_at`, falling back to `aac`, which can loop forever in ffmpeg 9.1), yuv420p, fitted within 1280x1280 (so 1280x720 or 720x1280), never upscaled, even dimensions, rotation applied. Source timestamps are kept (`-fps_mode passthrough`), except that a first frame later than 0 is shown from 0, as in the export. A keyframe at least every 0.5 s by time, `+faststart`. HDR is tone-mapped to BT.709 with a colour table the app writes to `cache/hdr-*.cube` (`lut3d`), because Homebrew's ffmpeg has no `zscale`; exports and contact sheets use the same table. Built as a `.partial` file, then renamed. Switching project or removing the video kills its ffmpeg; quitting leaves none running.
 
-The UI loads `convertFileSrc(previewPath)`. The asset protocol scope is opened at runtime for the project's `cache/previews` only.
+On a Mac the UI loads `convertFileSrc(previewPath)`. On Linux `asset:` links did not play in testing (Ubuntu 24.04, unpackaged and as a `.deb` with Tauri's GStreamer plugin, which also ignores the asset scope), so there `media.rs` serves the open project's previews from 127.0.0.1 under a random path, and the UI adds the file name to what `preview_base` returns. The asset protocol scope is opened at runtime for the project's `cache/previews` only.
 
 ## Export
 
