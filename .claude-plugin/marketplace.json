@@ -1,0 +1,14 @@
+{
+  "name": "cliptagger",
+  "owner": {
+    "name": "knabe",
+    "url": "https://github.com/knabe"
+  },
+  "plugins": [
+    {
+      "name": "cliptagger",
+      "source": "./",
+      "description": "Tag clips in your footage, by hand or with an agent, and edit them in any agentic video tool."
+    }
+  ]
+}

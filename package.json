@@ -1,0 +1,22 @@
+{
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "~2.12.0",
+    "@tauri-apps/plugin-dialog": "~2.8.4"
+  },
+  "name": "cliptagger",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "dev": "vite",
+    "tauri": "tauri"
+  },
+  "license": "MIT"
+}
