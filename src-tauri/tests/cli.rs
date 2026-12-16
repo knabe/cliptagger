@@ -409,3 +409,56 @@ fn ctrl_c_during_export_leaves_no_ffmpeg_and_no_temp_folder() {
     let names: Vec<String> = std::fs::read_dir(&p).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     assert!(names.iter().all(|n| !n.starts_with("handoff")), "left over: {names:?}");
 }
+
+#[test]
+fn create_makes_a_project_the_other_commands_can_use() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("Shop Tour");
+    let r = ok(cli_p(&p, &["create", "--brief", "A short tour"]));
+    assert_eq!(r["dir"].as_str().unwrap(), p.canonicalize().unwrap().to_str().unwrap());
+    assert_eq!((&r["project"]["name"], &r["project"]["brief"]), (&json!("Shop Tour"), &json!("A short tour")));
+    let v = video(d.path(), "shot.mp4", 1);
+    ok(cli_p(&p, &["import", v.to_str().unwrap()]));
+    assert_eq!(ok(cli_p(&p, &["show"]))["project"]["videos"].as_array().unwrap().len(), 1);
+
+    // A folder that exists is refused and left as it was, project or not.
+    let before = disk(&p);
+    let r = cli_p(&p, &["create"]);
+    assert_eq!(r.code(), 1);
+    assert!(r.json()["error"].as_str().unwrap().contains("already exists"));
+    assert_eq!(disk(&p), before);
+    for bad in [d.path().join("no/such/parent"), d.path().join(".hidden"), d.path().join("..")] {
+        let r = cli_p(&bad, &["create"]);
+        assert_eq!(r.code(), 1, "{bad:?}");
+        assert!(r.json()["error"].is_string());
+    }
+    assert!(!d.path().join("no").exists() && !d.path().join(".hidden").exists());
+}
+
+#[test]
+fn create_takes_a_relative_folder() {
+    let d = tempfile::tempdir().unwrap();
+    let out = Command::new(BIN).args(["create", "--project", "tour"]).current_dir(d.path()).output().unwrap();
+    ok(Run { out });
+    assert_eq!(disk(&d.path().join("tour"))["name"], "tour");
+}
+
+/// A pipe nobody reads any more, as after `cliptagger show | head -c 1`.
+fn closed_pipe() -> Stdio {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer.into()
+}
+
+#[test]
+fn closed_output_does_not_crash_or_stop_the_work() {
+    let d = tempfile::tempdir().unwrap();
+    let (p, id) = with_video(d.path(), 2);
+    ok(cli_p(&p, &["clip", "add", "--video", &id, "--start", "0.2", "--end", "1", "--description", "x", "--accept"]));
+    let dir = p.to_str().unwrap();
+    for (args, code) in [(vec!["show", "--project", dir], 0), (vec!["--help"], 0), (vec!["show"], 2), (vec!["export", "--project", dir], 0)] {
+        let s = Command::new(BIN).args(&args).stdout(closed_pipe()).stderr(closed_pipe()).status().unwrap();
+        assert_eq!(s.code(), Some(code), "{args:?}");
+    }
+    assert!(p.join("handoff/clips.json").exists());
+}

@@ -86,6 +86,34 @@ pub fn new_project(name: &str) -> Project {
     }
 }
 
+/// Make `<parent>/<name>` with an empty project in it. A folder that exists is refused.
+pub fn create(parent: &Path, name: &str, brief: &str) -> Result<(PathBuf, Project), String> {
+    let name = validate_project_name(name)?;
+    let shown = parent.display();
+    let parent = parent.canonicalize().map_err(|e| format!("The folder {shown} cannot be used: {e}"))?;
+    if !parent.is_dir() {
+        return Err(format!("{shown} is not a folder."));
+    }
+    let dir = parent.join(&name);
+    std::fs::create_dir(&dir).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("A folder named \"{name}\" already exists in {}. Choose another name.", parent.display())
+        } else {
+            format!("Could not create {}: {e}", dir.display())
+        }
+    })?;
+    let mut p = new_project(&name);
+    p.brief = brief.to_owned();
+    let filled = std::fs::create_dir_all(previews_dir(&dir))
+        .map_err(|e| format!("Could not create the project folders: {e}"))
+        .and_then(|()| save(&dir, &p));
+    if let Err(e) = filled {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
+    }
+    Ok((dir, p))
+}
+
 /// `0 <= start < end <= duration`, known video, unique non-empty ids, finite numbers.
 pub fn validate_clips(clips: &[Clip], videos: &[Video]) -> Result<(), String> {
     let mut seen = HashSet::new();

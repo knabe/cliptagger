@@ -24,6 +24,7 @@ The app's own binary: with a subcommand it runs as a tool and opens no window.
 
 | Command | Does |
 |---|---|
+| `create` | make a new project in the `--project` folder, which must not exist yet (its parent must); the folder name becomes the project name; `--brief <text>` |
 | `show` | project, brief, videos and clips |
 | `import <file>...` | add videos |
 | `frames <videoId>` | contact sheet JPEGs: `--every <s>`, or `--from <t> --to <t> --count <n>`, or `--at <t,t,...>`; `--out <dir>` |
@@ -34,7 +35,7 @@ The app's own binary: with a subcommand it runs as a tool and opens no window.
 | `brief <text>` | set the brief |
 | `export` | build `handoff/`; progress goes to stderr |
 
-- stdout is one JSON object; errors are `{ "error": "..." }` with exit code 1 (2 for bad usage). `--help` works on every command.
+- stdout is one JSON object; errors are `{ "error": "..." }` with exit code 1 (2 for bad usage). A reader that closes stdout or stderr early (`| head`) changes neither the work nor the exit code. `--help` works on every command.
 - Times are seconds; `m:ss.mmm` is accepted too. A video may be given by id or by unique file name.
 
 ## Contact sheets
