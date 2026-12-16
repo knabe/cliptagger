@@ -34,7 +34,7 @@ export function createClipPanel(actions: ClipPanelActions): {
   const editor = h("section", "editor");
   editor.setAttribute("aria-label", "Selected clip");
   const editorTitle = h("h2", "section-title", "Selected clip");
-  const editorEmpty = h("p", "hint", "Select a clip below or on the timeline. To make one: press I and O, then Enter.");
+  const editorEmpty = h("p", "hint", "Select a clip above or on the timeline. To make one: press I and O, then Enter.");
   const body = h("div", "editor-body");
 
   const suggestBar = h("div", "suggest-bar");
@@ -261,7 +261,16 @@ export function createClipPanel(actions: ClipPanelActions): {
     return item;
   }
 
-  el.append(undoBar, editor, listHead, empty, list);
+  // The list comes first and scrolls on its own, so new suggestions show and the editor stays put.
+  el.append(undoBar, listHead, empty, list, editor);
+
+  /** Scrolls only the list: scrollIntoView would also move the column and hide the editor. */
+  function showInList(row: Element) {
+    const r = row.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    if (r.top < l.top) list.scrollTop -= l.top - r.top;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
+  }
 
   let lastSelected: string | null = null;
   function render(s: AppState) {
@@ -273,7 +282,8 @@ export function createClipPanel(actions: ClipPanelActions): {
     renderList(s);
     if (s.selectedClipId !== lastSelected) {
       lastSelected = s.selectedClipId;
-      list.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+      const row = list.querySelector('[aria-current="true"]')?.closest(".clip-item");
+      if (row) showInList(row);
     }
   }
 

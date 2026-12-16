@@ -102,6 +102,10 @@ pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder) -> Vec<Os
     if probe.video.hdr {
         a.extend(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"].iter().map(|s| os(s)));
     }
+    // Hold the first frame from 0 when the video starts late, as the export does. Otherwise the
+    // player is black at 0. Done on packets because the setpts filter drops frame durations,
+    // which cuts the last frame short.
+    a.extend(["-bsf:v", "setts=pts='if(eq(N,0),min(PTS,0),PTS)':dts='if(eq(N,0),min(DTS,0),DTS)'"].iter().map(|s| os(s)));
     if probe.audio_index.is_some() {
         a.extend(["-c:a", "aac", "-b:a", "160k"].iter().map(|s| os(s)));
     }

@@ -8,6 +8,7 @@ permissions:
 jobs:
   check:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -19,5 +20,22 @@ jobs:
       - run: npm run build
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
-      - run: cargo test
+      - name: cargo test
         working-directory: src-tauri
+        # Report and kill any ffmpeg that runs over 3 minutes, so its test fails by name
+        # instead of hanging the job.
+        run: |
+          ffmpeg -version | head -1
+          (
+            while sleep 30; do
+              for p in $(ps -axo pid=,etime=,comm= | awk '$3 ~ /ffmpeg$/ { n = split($2, t, ":"); if (n > 2 || t[1] + 0 >= 3) print $1 }'); do
+                echo "::error::ffmpeg $p has run for over 3 minutes"
+                ps -o etime=,args= -p "$p" || true
+                sample "$p" 1 2>/dev/null | head -120 || true
+                kill -9 "$p" || true
+              done
+            done
+          ) &
+          watcher=$!
+          trap 'kill $watcher; pkill -P $watcher || true' EXIT
+          cargo test

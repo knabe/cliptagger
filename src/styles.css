@@ -67,7 +67,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .issue { overflow-wrap: anywhere; }
 .issue strong { font-weight: 600; }
 
-.video-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+.video-list { list-style: none; margin: 0; padding: 0; overflow: hidden auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 .video-row {
   all: unset; box-sizing: border-box; width: 100%; cursor: pointer; border-radius: 6px;
   padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px;
@@ -155,12 +155,12 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .save-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .clip-panel, .brief, .shortcuts { padding: 12px; border-bottom: 1px solid var(--line); }
-.clip-panel { display: flex; flex-direction: column; gap: 8px; }
+.clip-panel { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .brief { display: flex; flex-direction: column; gap: 6px; }
 .field-area { resize: vertical; min-height: 56px; line-height: 1.4; }
 .undo-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line); }
 .undo-text { flex: 1; }
-.editor { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.editor { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .editor-body { display: flex; flex-direction: column; gap: 6px; }
 .clip-range { margin: 0; color: var(--muted); }
 .editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -176,7 +176,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .chip-x:hover { color: var(--text); background: var(--raise-hover); }
 .chip-x:focus-visible { outline: 2px solid var(--accent); }
 
-.clip-list { display: flex; flex-direction: column; gap: 2px; }
+.clip-list { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; }
+.clip-list > * { flex: none; }
 .clip-group { margin: 10px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clip-row { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent; }
 .clip-row:hover { background: var(--raise); }

@@ -205,6 +205,40 @@ fn variable_frame_rate_is_detected_and_timestamps_kept() {
 }
 
 #[test]
+fn a_video_that_starts_late_has_a_picture_at_zero() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("late.mp4");
+    // The sound starts at 0 and the picture 0.2 s later, as in trimmed clips.
+    ffmpeg(&[
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+        "-itsoffset", "0.2", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=3",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", s(&p),
+    ]);
+    let times = |path: &Path| -> Vec<f64> {
+        let out = Command::new(&tools().ffprobe)
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", "-i"])
+            .arg(path)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.trim_end_matches(',').parse().ok()).collect()
+    };
+    let src = times(&p);
+    assert!(src[0] > 0.1, "test setup: first frame at {}", src[0]);
+    let (_h, core) = new_core();
+    let (_, _, preview) = project_with(&core, d.path(), &p);
+    let got = times(&preview);
+    assert_eq!(got.len(), src.len());
+    assert!(got[0].abs() < 1e-6, "first frame at {}", got[0]);
+    // Only the first frame moved.
+    for (g, s) in got.iter().zip(&src).skip(1) {
+        assert!((g - s).abs() < 0.002, "{g} vs {s}");
+    }
+    let dur = |path: &Path| f(&stream(&ffprobe(path), "video").unwrap()["duration"]);
+    assert!((dur(&preview) - src[0] - dur(&p)).abs() < 0.005, "the last frame was cut short");
+    core.shutdown();
+}
+
+#[test]
 fn nonzero_start_and_av_offset_are_preserved() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("offset.mkv");
