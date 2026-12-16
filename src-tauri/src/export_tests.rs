@@ -315,7 +315,7 @@ fn pcm_onset(path: &Path) -> f64 {
         .output()
         .unwrap()
         .stdout;
-    let samples: Vec<i16> = raw.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let samples: Vec<i16> = raw.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
     let first = samples.iter().position(|v| v.unsigned_abs() > 6000).expect("no tone in the clip");
     first as f64 / 8000.0
 }
