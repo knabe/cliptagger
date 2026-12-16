@@ -370,6 +370,8 @@ fn cli_launch_detection() {
     assert!(crate::cli::is_cli(&a(&["cliptagger", "--project", "x", "show"])));
     assert!(crate::cli::is_cli(&a(&["cliptagger", "--project=x", "show"])));
     assert!(crate::cli::is_cli(&a(&["cliptagger", "clip", "add"])));
+    assert!(crate::cli::is_cli(&a(&["cliptagger", "exprot", "--project", "x"])), "a typo must not open a window");
+    assert!(crate::cli::is_cli(&a(&["cliptagger", "--version"])));
     assert!(!crate::cli::is_cli(&a(&["cliptagger"])));
     assert!(!crate::cli::is_cli(&a(&["cliptagger", "-psn_0_12345"])));
     assert!(!crate::cli::is_cli(&a(&["cliptagger", "-NSDocumentRevisionsDebugMode", "YES"])));

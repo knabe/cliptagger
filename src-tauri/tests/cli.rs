@@ -97,6 +97,8 @@ fn usage_errors_are_json_with_exit_2_and_help_is_text() {
         vec!["clip", "frobnicate", "--project", "/tmp"],
         vec!["frames", "--project", "/tmp"],
         vec!["export", "--bogus"],
+        vec!["exprot", "--project", "/tmp"],
+        vec!["--bogus"],
         vec!["frames", "x", "--project", "/tmp", "--every", "1", "--at", "1"],
     ] {
         let r = cli(&args);
@@ -108,6 +110,15 @@ fn usage_errors_are_json_with_exit_2_and_help_is_text() {
         assert_eq!(r.code(), 0, "{args:?}");
         let text = String::from_utf8_lossy(&r.out.stdout);
         assert!(text.contains("Usage"), "{args:?}: {text}");
+    }
+}
+
+#[test]
+fn version_is_the_package_version() {
+    for flag in ["--version", "-V"] {
+        let r = cli(&[flag]);
+        assert_eq!(r.code(), 0);
+        assert_eq!(String::from_utf8_lossy(&r.out.stdout).trim(), concat!("cliptagger ", env!("CARGO_PKG_VERSION")));
     }
 }
 

@@ -14,14 +14,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-const COMMANDS: [&str; 7] = ["create", "show", "import", "frames", "clip", "brief", "export"];
-
-/// True when the arguments ask for the tool: a known command, `--project` or a help/version flag first.
-/// Anything else (a Finder launch passes `-psn_...`) opens the app.
+/// True when the arguments ask for the tool: any plain word first, so that a mistyped command is an
+/// error and not a window, or a `--` option, `-h` or `-V`. No arguments, a file path, or what
+/// macOS passes (`-psn_...`, `-NSDocument...`) opens the app.
 pub fn is_cli(args: &[OsString]) -> bool {
-    args.get(1)
-        .and_then(|a| a.to_str())
-        .is_some_and(|a| COMMANDS.contains(&a) || matches!(a, "--help" | "-h" | "--version" | "-V" | "--project") || a.starts_with("--project="))
+    args.get(1).and_then(|a| a.to_str()).is_some_and(|a| {
+        if a.starts_with('-') { a.starts_with("--") || matches!(a, "-h" | "-V") } else { !a.contains('/') }
+    })
 }
 
 fn parse_time(s: &str) -> Result<f64, String> {
@@ -42,7 +41,7 @@ fn parse_time(s: &str) -> Result<f64, String> {
 }
 
 #[derive(Parser)]
-#[command(name = "cliptagger", about = "Tag video clips for an editing agent. Prints one JSON object on stdout.", disable_help_subcommand = true)]
+#[command(name = "cliptagger", version, about = "Tag video clips for an editing agent. Prints one JSON object on stdout.", disable_help_subcommand = true)]
 struct Cli {
     /// The project folder.
     #[arg(long, global = true, value_name = "DIR")]
