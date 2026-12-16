@@ -9,11 +9,12 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::ffi::OsString;
+use std::io::{ErrorKind as IoErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-const COMMANDS: [&str; 6] = ["show", "import", "frames", "clip", "brief", "export"];
+const COMMANDS: [&str; 7] = ["create", "show", "import", "frames", "clip", "brief", "export"];
 
 /// True when the arguments ask for the tool: a known command, `--project` or a help/version flag first.
 /// Anything else (a Finder launch passes `-psn_...`) opens the app.
@@ -52,6 +53,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Make a new project in the folder given by --project, which must not exist yet.
+    Create {
+        /// What the final video should be.
+        #[arg(long, default_value = "", hide_default_value = true, allow_hyphen_values = true)]
+        brief: String,
+    },
     /// Show the project, brief, videos and clips.
     Show,
     /// Add videos to the project.
@@ -160,8 +167,26 @@ impl From<String> for Failure {
     }
 }
 
-fn print_json(v: &Value) {
-    println!("{v}");
+/// Write the answer to stdout and return the exit code. A reader that has gone away (`| head`) is
+/// normal; `println!` would panic there, which aborts a release build.
+fn answer(text: &str, code: i32) -> i32 {
+    let mut out = std::io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != IoErrorKind::BrokenPipe => {
+            note(&format!("Could not write the result: {e}"));
+            if code == 0 { 1 } else { code }
+        }
+        _ => code,
+    }
+}
+
+fn answer_json(v: &Value, code: i32) -> i32 {
+    answer(&format!("{v}\n"), code)
+}
+
+/// A line on stderr. Nobody listening must not stop the work, least of all while ffmpeg runs.
+fn note(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{text}");
 }
 
 pub fn run(args: Vec<OsString>) -> i32 {
@@ -170,27 +195,16 @@ pub fn run(args: Vec<OsString>) -> i32 {
         Err(e) => {
             use clap::error::ErrorKind;
             if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
-                print!("{e}");
-                return 0;
+                return answer(&e.to_string(), 0);
             }
-            print_json(&json!({ "error": e.to_string().trim() }));
-            return 2;
+            return answer_json(&json!({ "error": e.to_string().trim() }), 2);
         }
     };
     let outcome = std::panic::catch_unwind(move || dispatch(cli));
     match outcome {
-        Ok(Ok(v)) => {
-            print_json(&v);
-            0
-        }
-        Ok(Err(f)) => {
-            print_json(&json!({ "error": f.message }));
-            f.code
-        }
-        Err(_) => {
-            print_json(&json!({ "error": "Internal error." }));
-            1
-        }
+        Ok(Ok(v)) => answer_json(&v, 0),
+        Ok(Err(f)) => answer_json(&json!({ "error": f.message }), f.code),
+        Err(_) => answer_json(&json!({ "error": "Internal error." }), 1),
     }
 }
 
@@ -198,8 +212,12 @@ fn dispatch(cli: Cli) -> Result<Value, Failure> {
     let Some(dir) = cli.project else {
         return Err(Failure { message: "--project <dir> is required.".into(), code: 2 });
     };
+    if let Cmd::Create { brief } = &cli.cmd {
+        return create(&dir, brief);
+    }
     let dir = dir.canonicalize().map_err(|e| format!("The project folder {} cannot be opened: {e}", dir.display()))?;
     match cli.cmd {
+        Cmd::Create { .. } => unreachable!("handled above: its folder does not exist yet"),
         Cmd::Show => show(&dir),
         Cmd::Import { files } => import(&dir, &files),
         Cmd::Frames(a) => frames_cmd(&dir, a),
@@ -217,6 +235,13 @@ fn dispatch(cli: Cli) -> Result<Value, Failure> {
 
 fn to_value<T: serde::Serialize>(v: &T) -> Result<Value, Failure> {
     serde_json::to_value(v).map_err(|e| Failure::from(format!("Could not encode the result: {e}")))
+}
+
+fn create(dir: &Path, brief: &str) -> Result<Value, Failure> {
+    let name = dir.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{} cannot be used as a new project folder.", dir.display()))?;
+    let parent = dir.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let (dir, p) = project::create(parent, name, brief)?;
+    Ok(json!({ "dir": dir.to_string_lossy(), "project": to_value(&p)? }))
 }
 
 fn show(dir: &Path) -> Result<Value, Failure> {
@@ -505,9 +530,9 @@ fn export_cmd(dir: &Path) -> Result<Value, Failure> {
     };
     let result = export::run_export(&tools, dir, &p, &cancel, &|e| {
         if e.done < e.total {
-            eprintln!("Clip {} of {}: {}", e.done + 1, e.total, e.description);
+            note(&format!("Clip {} of {}: {}", e.done + 1, e.total, e.description));
         } else {
-            eprintln!("Done: {} clips.", e.total);
+            note(&format!("Done: {} clips.", e.total));
         }
     });
     done.store(true, Ordering::SeqCst);

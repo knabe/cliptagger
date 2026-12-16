@@ -13,12 +13,13 @@ Use the first of these that exists, quoted:
 
 1. `cliptagger` on the PATH
 2. `/Applications/ClipTagger.app/Contents/MacOS/cliptagger`
-3. `src-tauri/target/release/bundle/macos/ClipTagger.app/Contents/MacOS/cliptagger` in the ClipTagger source folder
+3. `src-tauri/target/release/bundle/macos/ClipTagger.app/Contents/MacOS/cliptagger` in the ClipTagger source folder (on Linux `src-tauri/target/release/cliptagger`)
 
 Every command needs `--project <dir>` and prints one JSON object. `{"error": ...}` with exit code 1 or 2 means nothing was changed. `<command> --help` lists options.
 
 | Command | Use |
 |---|---|
+| `create` | make a new project in the `--project` folder, which must not exist yet; also `--brief "..."`. Only when asked for a new project |
 | `show` | brief, videos, clips and their status |
 | `import <file>...` | add videos; check `failed` even when it exits 0 |
 | `frames <video>` | contact sheets of stills; open each `sheets[].file` to look |

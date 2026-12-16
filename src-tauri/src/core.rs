@@ -95,34 +95,7 @@ impl Core {
     }
 
     pub fn create_project(&self, parent_dir: &str, name: &str) -> Result<OpenProject, String> {
-        let name = project::validate_project_name(name)?;
-        let parent = Path::new(parent_dir)
-            .canonicalize()
-            .map_err(|e| format!("The folder {parent_dir} cannot be used: {e}"))?;
-        if !parent.is_dir() {
-            return Err(format!("{parent_dir} is not a folder."));
-        }
-        let dir = parent.join(&name);
-        std::fs::create_dir(&dir).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                format!("A folder named \"{name}\" already exists in {}. Choose another name.", parent.display())
-            } else {
-                format!("Could not create {}: {e}", dir.display())
-            }
-        })?;
-        let created = (|| {
-            std::fs::create_dir_all(previews_dir(&dir)).map_err(|e| format!("Could not create the project folders: {e}"))?;
-            let p = project::new_project(&name);
-            project::save(&dir, &p)?;
-            Ok::<Project, String>(p)
-        })();
-        let p = match created {
-            Ok(p) => p,
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&dir);
-                return Err(e);
-            }
-        };
+        let (dir, p) = project::create(Path::new(parent_dir), name, "")?;
         let mut g = self.lock();
         Ok(self.activate(&mut g, dir, p))
     }

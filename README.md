@@ -37,6 +37,17 @@ npm run tauri build
 sudo apt install ./src-tauri/target/release/bundle/deb/*.deb
 ```
 
+On Arch:
+
+```bash
+sudo pacman -S --needed base-devel ffmpeg webkit2gtk-4.1 librsvg gst-plugins-base gst-plugins-good gst-libav
+git clone https://github.com/knabe/cliptagger
+cd cliptagger
+npm install
+npm run tauri build
+sudo cp -r src-tauri/target/release/bundle/deb/ClipTagger_*/data/usr/{bin,share} /usr/local/
+```
+
 **2. Give your agent the skills**
 
 ```bash
@@ -86,7 +97,12 @@ The app doubles as a command line tool, which is what the skill uses:
 /Applications/ClipTagger.app/Contents/MacOS/cliptagger show --project ~/Videos/"Shop Tour"
 ```
 
-On Linux the command is just `cliptagger`.
+On Linux the command is just `cliptagger`. It needs no window or display, so a whole job can run headless:
+
+```bash
+cliptagger create --project ~/Videos/"Shop Tour" --brief "A 30 second tour"
+cliptagger import ~/Footage/*.MOV --project ~/Videos/"Shop Tour"
+```
 
 Agents see the footage as contact sheets with the time under every frame. Their clips arrive as suggestions, and only clips you accept are exported. The app can stay open while they work. Agents see still frames only, so check their cut points and don't expect them to judge motion or sound. See [docs/agent-cli.md](docs/agent-cli.md).
 
@@ -110,7 +126,7 @@ Original videos are never changed. ClipTagger has no account, upload or tracking
 
 ## Status
 
-Early version, built and tested on Apple silicon. Linux support is new: it has been tested on Ubuntu 24.04 in a virtual screen, not yet on a real desktop. Bug reports are welcome, especially with phone footage: please include the output of `ffprobe` for the file.
+Early version, built and tested on Apple silicon. Linux support is new: it has been tested on Ubuntu 24.04 in a virtual screen and on an Arch desktop (Omarchy, Wayland). Bug reports are welcome, especially with phone footage: please include the output of `ffprobe` for the file.
 
 ## Development
 
