@@ -6,6 +6,10 @@ ClipTagger is a small Mac app. Add your videos, scrub through them, mark the cli
 
 You can tag by hand, or let Claude, Codex or another agent look through the footage and suggest clips while you watch them arrive in the app.
 
+![Marking a clip, accepting suggested clips and exporting them in ClipTagger](assets/teaser.gif)
+
+<sub>[Watch as MP4](assets/teaser.mp4). Footage: NASA, Artemis I.</sub>
+
 ## Quick start
 
 You need a Mac, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`), [Rust](https://rustup.rs), Node.js 22 or newer, and Apple's command line tools (`xcode-select --install`).
