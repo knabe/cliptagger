@@ -289,7 +289,9 @@ fn cover_art_is_never_the_video() {
 
 #[test]
 fn hdr_hlg_is_tone_mapped_to_8bit_bt709() {
-    let d = tempfile::tempdir().unwrap();
+    let top = tempfile::tempdir().unwrap();
+    // The colour table's path goes into a filter, so every special character has to survive.
+    let d = tempfile::Builder::new().prefix("it's [a], b; c=d \\ 100% é ").tempdir_in(top.path()).unwrap();
     let p = d.path().join("hlg.mov");
     ffmpeg(&[
         "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2", "-pix_fmt", "yuv420p10le",
@@ -337,7 +339,7 @@ fn keyframes_at_least_every_half_second_with_both_encoders() {
     let probe = probe_file(&t, &p).unwrap();
     for enc in [Encoder::VideoToolbox, Encoder::X264] {
         let out = d.path().join(format!("{enc:?}.mp4"));
-        let args = build_args(&probe, &p, &out, enc, aac_encoder(&t));
+        let args = build_args(&probe, &p, &out, enc, aac_encoder(&t), None);
         let limit = (enc == Encoder::VideoToolbox).then_some(Duration::from_secs(30));
         match run_ffmpeg_limited(&t, &args, probe.video.duration, &Cancel::default(), &mut |_| {}, limit) {
             Ok(()) => {}

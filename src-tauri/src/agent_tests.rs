@@ -367,6 +367,8 @@ fn cli_launch_detection() {
     let a = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
     assert!(crate::cli::is_cli(&a(&["cliptagger", "show", "--project", "x"])));
     assert!(crate::cli::is_cli(&a(&["cliptagger", "--help"])));
+    assert!(crate::cli::is_cli(&a(&["cliptagger", "--project", "x", "show"])));
+    assert!(crate::cli::is_cli(&a(&["cliptagger", "--project=x", "show"])));
     assert!(crate::cli::is_cli(&a(&["cliptagger", "clip", "add"])));
     assert!(!crate::cli::is_cli(&a(&["cliptagger"])));
     assert!(!crate::cli::is_cli(&a(&["cliptagger", "-psn_0_12345"])));

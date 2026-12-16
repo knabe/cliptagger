@@ -7,6 +7,7 @@ JSON is camelCase on both sides. Times are seconds (float) from the start of the
     <project>/
       project.json
       cache/previews/<videoId>.mp4   safe to delete; rebuilt on open
+      cache/hdr-*.cube               HDR colour tables; safe to delete
       handoff/                       written by export
 
 ## Types
@@ -50,7 +51,7 @@ The UI must subscribe before it creates or opens a project, and ignore events fr
 
 ## Previews
 
-One at a time, H.264 (`h264_videotoolbox`, falling back to `libx264` if it fails or encodes nothing for 30 s) + AAC MP4 (`aac_at`, falling back to `aac`, which can loop forever in ffmpeg 9.1), yuv420p, fitted within 1280x1280 (so 1280x720 or 720x1280), never upscaled, even dimensions, rotation applied. Source timestamps are kept (`-fps_mode passthrough`), except that a first frame later than 0 is shown from 0, as in the export. A keyframe at least every 0.5 s by time, `+faststart`. HDR is tone-mapped to BT.709. Built as a `.partial` file, then renamed. Switching project or removing the video kills its ffmpeg; quitting leaves none running.
+One at a time, H.264 (`h264_videotoolbox`, falling back to `libx264` if it fails or encodes nothing for 30 s) + AAC MP4 (`aac_at`, falling back to `aac`, which can loop forever in ffmpeg 9.1), yuv420p, fitted within 1280x1280 (so 1280x720 or 720x1280), never upscaled, even dimensions, rotation applied. Source timestamps are kept (`-fps_mode passthrough`), except that a first frame later than 0 is shown from 0, as in the export. A keyframe at least every 0.5 s by time, `+faststart`. HDR is tone-mapped to BT.709 with a colour table the app writes to `cache/hdr-*.cube` (`lut3d`), because Homebrew's ffmpeg has no `zscale`; exports and contact sheets use the same table. Built as a `.partial` file, then renamed. Switching project or removing the video kills its ffmpeg; quitting leaves none running.
 
 The UI loads `convertFileSrc(previewPath)`. The asset protocol scope is opened at runtime for the project's `cache/previews` only.
 

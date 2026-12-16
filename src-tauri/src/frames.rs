@@ -1,7 +1,8 @@
 //! Contact sheets for the agent tool: a grid of frames, each with its real time in a strip
 //! under it. Labels are drawn here with a built-in bitmap font, so no ffmpeg build needs drawtext.
 
-use crate::preview::{hdr_filter, os};
+use crate::hdr::hdr_filter;
+use crate::preview::os;
 use crate::queue::{preview_is_current, preview_path};
 use crate::timing::{read_timing, Timing};
 use crate::tools::{probe_file, Tools};
@@ -314,7 +315,7 @@ pub fn pick_source(tools: &Tools, project_dir: &Path, video: &Video) -> Result<S
         return Ok(Source { file: prev, video_index: 0, hdr: None, read_from: "preview" });
     }
     let probe = probe_file(tools, src)?;
-    Ok(Source { file: src.to_path_buf(), video_index: probe.video_index, hdr: hdr_filter(&probe), read_from: "source" })
+    Ok(Source { file: src.to_path_buf(), video_index: probe.video_index, hdr: hdr_filter(&probe, &project_dir.join("cache"))?, read_from: "source" })
 }
 
 /// Tile width and height, and the columns a full row has: portrait video gets more columns.

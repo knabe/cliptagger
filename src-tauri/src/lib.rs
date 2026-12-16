@@ -4,6 +4,7 @@ mod edit;
 mod export;
 mod frames;
 mod handoff;
+mod hdr;
 mod preview;
 mod project;
 mod queue;

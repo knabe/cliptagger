@@ -15,12 +15,12 @@ use std::sync::Arc;
 
 const COMMANDS: [&str; 6] = ["show", "import", "frames", "clip", "brief", "export"];
 
-/// True when the arguments ask for the tool: a known command or a help/version flag first.
+/// True when the arguments ask for the tool: a known command, `--project` or a help/version flag first.
 /// Anything else (a Finder launch passes `-psn_...`) opens the app.
 pub fn is_cli(args: &[OsString]) -> bool {
     args.get(1)
         .and_then(|a| a.to_str())
-        .is_some_and(|a| COMMANDS.contains(&a) || matches!(a, "--help" | "-h" | "--version" | "-V"))
+        .is_some_and(|a| COMMANDS.contains(&a) || matches!(a, "--help" | "-h" | "--version" | "-V" | "--project") || a.starts_with("--project="))
 }
 
 fn parse_time(s: &str) -> Result<f64, String> {

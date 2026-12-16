@@ -1,7 +1,8 @@
 //! Writing the handoff folder. No Tauri: progress goes out through a callback.
 
 use crate::handoff::{self, HandoffClip, HandoffFile, HandoffFrames, HandoffProject, HandoffSource};
-use crate::preview::{hdr_filter, os, run_ffmpeg, with_aac_fallback, BuildError, Cancel, FIT_1280};
+use crate::hdr::hdr_filter;
+use crate::preview::{os, run_ffmpeg, with_aac_fallback, BuildError, Cancel, FIT_1280};
 use crate::timing::{measure, plan_clip, read_timing, standard_rate, Plan, Rate};
 use crate::tools::{probe_file, Probe, Tools};
 use crate::store::{lock_file, EXPORT_LOCK_FILE};
@@ -144,7 +145,7 @@ fn ordered_clips(project: &Project) -> Vec<&Clip> {
     clips
 }
 
-fn clip_args(probe: &Probe, src: &Path, out: &Path, rate: Rate, plan: &Plan, aac: &str) -> Vec<OsString> {
+fn clip_args(probe: &Probe, src: &Path, out: &Path, rate: Rate, plan: &Plan, aac: &str, hdr: Option<&str>) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y"]
         .iter()
         .map(|s| os(s))
@@ -160,9 +161,9 @@ fn clip_args(probe: &Probe, src: &Path, out: &Path, rate: Rate, plan: &Plan, aac
     a.extend(["-sn", "-dn", "-map_chapters", "-1", "-map_metadata", "-1"].iter().map(|s| os(s)));
     // Constant rate with frame slots starting at 0, so the frame at the clip start lands on a slot.
     let mut vf = format!("fps=fps={}:start_time=0:round=near", rate.ffmpeg());
-    if let Some(h) = hdr_filter(probe) {
+    if let Some(h) = hdr {
         vf.push(',');
-        vf.push_str(&h);
+        vf.push_str(h);
     }
     vf.push_str(",scale=w=trunc(iw/2)*2:h=trunc(ih/2)*2,format=yuv420p");
     a.extend([os("-vf"), vf.into()]);
@@ -240,9 +241,10 @@ fn make_clip(tools: &Tools, probe: &Probe, clip: &Clip, id: &str, tmp: &Path, ca
         return Err(Stop::Cancelled);
     }
 
+    let hdr = hdr_filter(probe, &tmp.with_file_name("cache"))?;
     let rel = format!("assets/clips/{id}.mp4");
     let out = tmp.join(&rel);
-    with_aac_fallback(tools, |aac| run_ffmpeg(tools, &clip_args(probe, src, &out, rate, &plan, aac), 1.0, cancel, &mut |_| {}))?;
+    with_aac_fallback(tools, |aac| run_ffmpeg(tools, &clip_args(probe, src, &out, rate, &plan, aac, hdr.as_deref()), 1.0, cancel, &mut |_| {}))?;
 
     // Describe the file as written, not as planned.
     let made = read_timing(tools, &out, 0, None)?;

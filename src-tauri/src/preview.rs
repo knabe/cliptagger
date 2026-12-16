@@ -1,5 +1,6 @@
 //! Building one preview file with ffmpeg. No Tauri here.
 
+use crate::hdr::hdr_filter;
 use crate::tools::{Probe, Tools};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
@@ -72,33 +73,21 @@ pub fn aac_encoder(tools: &Tools) -> &'static str {
     if apple { "aac_at" } else { "aac" }
 }
 
-/// Tone-map filters for an HDR source to BT.709 SDR (empty for SDR). Shared by previews and export.
-pub fn hdr_filter(probe: &Probe) -> Option<String> {
-    if !probe.video.hdr {
-        return None;
-    }
-    let tin = probe.transfer.as_deref().unwrap_or("smpte2084");
-    Some(format!(
-        "zscale=tin={tin}:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=100,format=gbrpf32le,\
-         tonemap=tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv"
-    ))
-}
-
 /// Fit within 1280 px on each side, never upscaling, with even dimensions.
 pub const FIT_1280: &str =
     "scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
 
-pub fn video_filter(probe: &Probe) -> String {
+pub fn video_filter(hdr: Option<&str>) -> String {
     let mut f = String::from(FIT_1280);
-    if let Some(h) = hdr_filter(probe) {
+    if let Some(h) = hdr {
         f.push(',');
-        f.push_str(&h);
+        f.push_str(h);
     }
     f.push_str(",format=yuv420p");
     f
 }
 
-pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder, aac: &str) -> Vec<OsString> {
+pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder, aac: &str, hdr: Option<&str>) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y", "-i"]
         .iter()
         .map(|s| os(s))
@@ -110,7 +99,7 @@ pub fn build_args(probe: &Probe, src: &Path, out: &Path, enc: Encoder, aac: &str
         a.extend([os("-map"), format!("0:{ai}").into()]);
     }
     a.extend(["-sn", "-dn", "-map_chapters", "-1", "-map_metadata", "-1"].iter().map(|s| os(s)));
-    a.extend([os("-vf"), video_filter(probe).into()]);
+    a.extend([os("-vf"), video_filter(hdr).into()]);
     // Keep source timestamps (variable frame rate, nonzero start, A/V offset).
     a.extend(["-fps_mode", "passthrough"].iter().map(|s| os(s)));
     a.extend([os("-force_key_frames"), format!("expr:gte(t,n_forced*{KEYFRAME_INTERVAL})").into()]);
@@ -270,13 +259,16 @@ pub fn build_preview(
     tools: &Tools,
     probe: &Probe,
     src: &Path,
+    cache: &Path,
     out: &Path,
     cancel: &Cancel,
     on_progress: &mut dyn FnMut(f64),
 ) -> Result<(), BuildError> {
     let duration = probe.video.duration;
+    let hdr = hdr_filter(probe, cache).map_err(BuildError::Failed)?;
+    let hdr = hdr.as_deref();
     if !HARDWARE_HUNG.load(Ordering::Relaxed) {
-        let args = build_args(probe, src, out, Encoder::VideoToolbox, aac_encoder(tools));
+        let args = build_args(probe, src, out, Encoder::VideoToolbox, aac_encoder(tools), hdr);
         match run_ffmpeg_limited(tools, &args, duration, cancel, on_progress, Some(HARDWARE_START_LIMIT)) {
             Err(BuildError::Failed(_)) => {}
             Err(BuildError::Hung) => HARDWARE_HUNG.store(true, Ordering::Relaxed),
@@ -285,7 +277,7 @@ pub fn build_preview(
         let _ = std::fs::remove_file(out);
     }
     with_aac_fallback(tools, |aac| {
-        let args = build_args(probe, src, out, Encoder::X264, aac);
+        let args = build_args(probe, src, out, Encoder::X264, aac, hdr);
         run_ffmpeg(tools, &args, duration, cancel, on_progress)
     })
 }
