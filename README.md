@@ -67,7 +67,7 @@ claude plugin install cliptagger@cliptagger
 | `J` / `L` | Play backward or forward; press again to go faster |
 | `←` `→` | One frame; with `Shift`, one second |
 | `I` / `O` | Mark in and out |
-| `Enter` | Make the clip, then type its description; `Enter` again returns to the player |
+| `Enter` | Make the clip and pause, then type its description; `Enter` again returns to the player |
 | `A` / `X` | Accept or reject the selected suggestion |
 | `↑` `↓` | Previous or next video |
 | `?` | All shortcuts |

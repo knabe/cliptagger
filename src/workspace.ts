@@ -72,6 +72,7 @@ export function createWorkspace(): HTMLElement {
   const addClip = (): boolean => {
     const id = tagging.addClipFromMarks();
     if (!id) return false;
+    player.pause(); // hold the frame while the description is typed
     right.focusDescription();
     return true;
   };
