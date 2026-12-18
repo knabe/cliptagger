@@ -1,6 +1,6 @@
 [package]
 name = "cliptagger"
-version = "0.1.0"
+version = "0.1.1"
 description = "Tag video clips and hand them to an agentic editor"
 edition = "2024"
 license = "MIT"
