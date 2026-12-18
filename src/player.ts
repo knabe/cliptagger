@@ -42,6 +42,9 @@ export class Player {
   private resumeOnIdle = false;
   /** Pause when playback reaches this time (play clip). */
   private stopAt: number | null = null;
+  /** Start of the range being played; with `loopRange`, playback jumps back here at `stopAt`. */
+  private rangeStart = 0;
+  private loopRange = false;
   private raf = 0;
   private lastTs = 0;
 
@@ -69,6 +72,12 @@ export class Player {
     v.addEventListener("ratechange", () => this.emit());
     v.addEventListener("timeupdate", () => this.emit());
     v.addEventListener("ended", () => {
+      if (this.stopAt !== null && this.loopRange) {
+        // A clip that runs to the end of the video loops from here.
+        this.seekTo(this.rangeStart);
+        this.play(this.forwardRate);
+        return;
+      }
       this.stopAt = null;
       this.forwardRate = 1;
       v.playbackRate = 1;
@@ -194,6 +203,7 @@ export class Player {
     this.resumeAfterScrub = false;
     this.resumeOnIdle = false;
     this.stopAt = null;
+    this.loopRange = false;
     this.forwardRate = 1;
     this.video.playbackRate = 1;
   }
@@ -216,6 +226,7 @@ export class Player {
   /** Pause and stop any reverse emulation. */
   pause(): void {
     this.stopAt = null;
+    this.loopRange = false;
     this.resumeOnIdle = false;
     this.stopReverse();
     this.forwardRate = 1;
@@ -229,13 +240,23 @@ export class Player {
     else this.play(1);
   }
 
-  /** Play from `start` to `end`, then pause on the last frame of the range. */
-  playRange(start: number, end: number): void {
+  /**
+   * Play `start` to `end`, beginning at `from`. At the end, jump back to `start` when
+   * looping, otherwise pause on the last frame of the range.
+   */
+  playRange(start: number, end: number, loop = false, from = start): void {
     if (!this.mediaLoaded) return;
     this.pause();
-    this.seekTo(start);
+    this.seekTo(from);
     this.stopAt = end;
+    this.rangeStart = start;
+    this.loopRange = loop;
     this.play(1);
+  }
+
+  /** Turn looping of the range now playing on or off. */
+  setLoop(on: boolean): void {
+    if (this.stopAt !== null) this.loopRange = on;
   }
 
   /** L: play forward, repeated presses go to 2x and 4x. */
@@ -347,9 +368,13 @@ export class Player {
     }
     this.lastTs = ts;
     if (this.stopAt !== null && this.isPlayingForward() && !this.seeker.busy && this.video.currentTime >= this.stopAt) {
-      const end = this.stopAt;
-      this.pause();
-      this.seekTo(end);
+      if (this.loopRange) {
+        this.seekTo(this.rangeStart);
+      } else {
+        const end = this.stopAt;
+        this.pause();
+        this.seekTo(end);
+      }
     }
     this.emit();
     if (this.reverseRate > 0 || this.isPlayingForward()) {

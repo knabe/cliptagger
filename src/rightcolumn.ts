@@ -10,7 +10,7 @@ export interface RightColumnActions extends ExportActions {
 }
 
 const SHORTCUTS: [string, string][] = [
-  ["Space or K", "Play or pause"],
+  ["Space or K", "Play or pause; inside the selected clip, play just that clip (loops unless Loop is off)"],
   ["J / L", "Play backward / forward (press again for 2x, 4x)"],
   ["Left / Right", "Back or forward one frame"],
   ["Shift + Left / Right", "Back or forward one second"],
@@ -75,7 +75,13 @@ export function createRightColumn(actions: RightColumnActions): {
   }
   help.append(dl);
 
-  el.append(top, clipPanel.el, brief, help);
+  // Two panes under the export bar: the clip list (with brief and shortcuts) scrolls,
+  // the selected clip's editor stays where it is.
+  const scroll = h("div", "rc-scroll");
+  scroll.append(clipPanel.listEl, brief, help);
+  const editorPane = h("div", "rc-editor");
+  editorPane.append(clipPanel.editorEl);
+  el.append(top, scroll, editorPane);
 
   function render(s: AppState) {
     exportPanel.render(s);

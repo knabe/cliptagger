@@ -9,6 +9,7 @@ export interface TransportActions {
   markIn(): void;
   markOut(): void;
   addClip(): void;
+  playOrPause(): void;
 }
 
 export function createTransport(
@@ -23,7 +24,7 @@ export function createTransport(
   prev.title = "Previous video (Up)";
   const back = button("-1 frame", "btn", () => player.stepFrames(-1), "Back one frame");
   back.title = "Back one frame (Left)";
-  const play = button("Play", "btn btn-primary play", () => player.toggle());
+  const play = button("Play", "btn btn-primary play", actions.playOrPause);
   play.title = "Play or pause (Space)";
   const fwd = button("+1 frame", "btn", () => player.stepFrames(1), "Forward one frame");
   fwd.title = "Forward one frame (Right)";

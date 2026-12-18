@@ -63,7 +63,7 @@ claude plugin install cliptagger@cliptagger
 
 | Key | Does |
 |---|---|
-| `Space` or `K` | Play or pause |
+| `Space` or `K` | Play or pause; with the playhead inside the selected clip, play just that clip, looping unless Loop is off |
 | `J` / `L` | Play backward or forward; press again to go faster |
 | `←` `→` | One frame; with `Shift`, one second |
 | `I` / `O` | Mark in and out |

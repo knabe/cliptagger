@@ -1,5 +1,5 @@
 import type { Clip, Video } from "./api.ts";
-import { collectTags, groupClips, isSuggested, needsDescription, splitTagText, suggestTags } from "./core/clips.ts";
+import { collectTags, isSuggested, needsDescription, splitTagText, suggestTags } from "./core/clips.ts";
 import { formatTime } from "./core/time.ts";
 import { button, h, setText } from "./dom.ts";
 import type { AppState } from "./state.ts";
@@ -12,9 +12,13 @@ export interface ClipPanelActions {
 
 const seconds = (n: number) => `${n.toFixed(n < 10 ? 2 : 1)} s`;
 
-/** Editor for the selected clip, undo bar and the grouped clip list. */
+/**
+ * The clips of the video on screen (`listEl`, with the undo bar) and the editor for the
+ * selected clip (`editorEl`). The right column scrolls the list and keeps the editor fixed.
+ */
 export function createClipPanel(actions: ClipPanelActions): {
-  el: HTMLElement;
+  listEl: HTMLElement;
+  editorEl: HTMLElement;
   render: (s: AppState) => void;
   focusDescription: () => void;
 } {
@@ -82,11 +86,18 @@ export function createClipPanel(actions: ClipPanelActions): {
   const setIn = button("Set in to playhead", "btn btn-small", () => id && tagging.edgeAtPlayhead(id, "start"));
   const setOut = button("Set out to playhead", "btn btn-small", () => id && tagging.edgeAtPlayhead(id, "end"));
   const play = button("Play clip", "btn btn-small", tagging.playSelected);
+  play.title = "Play only this clip (Space, with the playhead inside it)";
+  const loopLabel = h("label", "check check-inline");
+  const loop = h("input");
+  loop.type = "checkbox";
+  loop.checked = tagging.isLoopClip();
+  loop.addEventListener("change", () => tagging.setLoopClip(loop.checked));
+  loopLabel.append(loop, h("span", "", "Loop"));
   const del = button("Delete clip", "btn btn-small btn-danger", () => id && tagging.deleteClip(id));
   const row1 = h("div", "editor-actions");
   row1.append(setIn, setOut);
   const row2 = h("div", "editor-actions");
-  row2.append(play, del);
+  row2.append(play, loopLabel, del);
 
   body.append(suggestBar, range, descLabel, desc, descHint, tagLabel, tagList, tagInput, suggestions, mustLabel, audioLabel, noAudio, row1, row2);
   editor.append(editorTitle, editorEmpty, body);
@@ -209,25 +220,21 @@ export function createClipPanel(actions: ClipPanelActions): {
   let listSig = "";
 
   function renderList(s: AppState) {
-    const clips = s.project?.clips ?? [];
-    const videos = s.project?.videos ?? [];
-    setText(listTitle, `Clips (${clips.length})`);
+    const all = s.project?.clips ?? [];
+    const clips = all.filter((c) => c.videoId === s.currentId).sort((a, b) => a.start - b.start);
+    const others = all.length - clips.length;
+    setText(listTitle, `Clips in this video (${clips.length})`);
+    listTitle.title = others > 0 ? `${all.length} in the project` : "";
     const pending = clips.filter(isSuggested).length;
     acceptAllBtn.hidden = pending === 0;
     setText(acceptAllBtn, `Accept all (${pending})`);
     empty.hidden = clips.length > 0;
-    const sig = JSON.stringify([videos.map((v) => [v.id, v.fileName]), clips, s.selectedClipId]);
+    setText(empty, s.currentId ? "No clips in this video yet." : "Select a video to see its clips.");
+    const sig = JSON.stringify([clips, s.selectedClipId]);
     if (sig === listSig) return;
     listSig = sig;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.clipId : undefined;
-    const names = new Map(videos.map((v) => [v.id, v.fileName]));
-    const nodes: HTMLElement[] = [];
-    for (const g of groupClips(clips, videos.map((v) => v.id))) {
-      const head = h("h3", "clip-group", names.get(g.videoId) ?? "Unknown video");
-      nodes.push(head);
-      for (const c of g.clips) nodes.push(clipRow(c, c.id === s.selectedClipId));
-    }
-    list.replaceChildren(...nodes);
+    list.replaceChildren(...clips.map((c) => clipRow(c, c.id === s.selectedClipId)));
     if (focused) list.querySelector<HTMLElement>(`[data-clip-id="${focused}"]`)?.focus({ preventScroll: true });
   }
 
@@ -261,15 +268,17 @@ export function createClipPanel(actions: ClipPanelActions): {
     return item;
   }
 
-  // The list comes first and scrolls on its own, so new suggestions show and the editor stays put.
-  el.append(undoBar, listHead, empty, list, editor);
+  el.append(undoBar, listHead, empty, list);
 
-  /** Scrolls only the list: scrollIntoView would also move the column and hide the editor. */
+  /** Scrolls only the list's pane: scrollIntoView would also move the column. */
   function showInList(row: Element) {
+    const pane = el.closest(".rc-scroll");
+    if (!pane) return;
     const r = row.getBoundingClientRect();
-    const l = list.getBoundingClientRect();
-    if (r.top < l.top) list.scrollTop -= l.top - r.top;
-    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
+    const l = pane.getBoundingClientRect();
+    const top = l.top + listHead.getBoundingClientRect().height; // keep the row clear of the list heading
+    if (r.top < top) pane.scrollTop -= top - r.top;
+    else if (r.bottom > l.bottom) pane.scrollTop += r.bottom - l.bottom;
   }
 
   let lastSelected: string | null = null;
@@ -288,7 +297,8 @@ export function createClipPanel(actions: ClipPanelActions): {
   }
 
   return {
-    el,
+    listEl: el,
+    editorEl: editor,
     render,
     focusDescription: () => {
       if (!body.hidden) desc.focus();

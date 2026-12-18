@@ -41,6 +41,11 @@ export function createWorkspace(): HTMLElement {
     if (next && next.id !== s.currentId) setState({ currentId: next.id });
   };
 
+  // Space, K and the Play button: inside the selected clip, play just that clip.
+  const playOrPause = () => {
+    if (player.info().playing || !tagging.playSelectedAtPlayhead()) player.toggle();
+  };
+
   tagging.setHost({
     time: () => player.time(),
     seek: (t) => {
@@ -48,7 +53,8 @@ export function createWorkspace(): HTMLElement {
       player.seekTo(t);
     },
     remember: (videoId, t) => positions.set(videoId, t),
-    playRange: (a, b) => player.playRange(a, b),
+    playRange: (a, b, loop, from) => player.playRange(a, b, loop, from),
+    setLoop: (on) => player.setLoop(on),
   });
 
   const returnFocus = () => {
@@ -87,6 +93,7 @@ export function createWorkspace(): HTMLElement {
     markIn: tagging.markIn,
     markOut: tagging.markOut,
     addClip: () => void addClip(),
+    playOrPause,
   });
 
   // Main column.
@@ -170,7 +177,7 @@ export function createWorkspace(): HTMLElement {
   sync(getState());
 
   installKeys({
-    toggle: () => player.toggle(),
+    toggle: playOrPause,
     forward: () => player.playForward(),
     reverse: () => player.playReverse(),
     stepFrames: (n) => player.stepFrames(n),

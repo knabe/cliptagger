@@ -16,7 +16,8 @@ export interface Host {
   seek(t: number): void;
   /** Remember where a video should open, for a video that is not loaded yet. */
   remember(videoId: string, t: number): void;
-  playRange(start: number, end: number): void;
+  playRange(start: number, end: number, loop: boolean, from?: number): void;
+  setLoop(on: boolean): void;
 }
 
 let host: Host | null = null;
@@ -235,20 +236,51 @@ export function selectClip(id: string | null, seek = true): void {
   setState({ selectedClipId: id, currentId: c.videoId });
 }
 
-export function playSelected(): void {
+// Whether playing a clip loops it. A preference of this machine, not of the project.
+const LOOP_KEY = "cliptagger.loopClip";
+let loopClip = localStorage.getItem(LOOP_KEY) !== "0";
+export const isLoopClip = (): boolean => loopClip;
+export function setLoopClip(on: boolean): void {
+  loopClip = on;
+  localStorage.setItem(LOOP_KEY, on ? "1" : "0");
+  host?.setLoop(on);
+}
+
+function selectedHere(): Clip | null {
   const s = getState();
   const c = s.project?.clips.find((x) => x.id === s.selectedClipId);
-  if (c && c.videoId === s.currentId) host?.playRange(c.start, c.end);
+  return c && c.videoId === s.currentId ? c : null;
+}
+
+export function playSelected(): void {
+  const c = selectedHere();
+  if (c) host?.playRange(c.start, c.end, loopClip);
+}
+
+/**
+ * Space while paused: if the playhead is inside the selected clip, play only that clip,
+ * from the playhead (from its start when the playhead sits at its end). Returns false
+ * when there is no such clip, so the caller plays the video normally.
+ */
+export function playSelectedAtPlayhead(): boolean {
+  const c = selectedHere();
+  if (!c || !host) return false;
+  const t = host.time();
+  if (t < c.start - 0.01 || t > c.end + 0.01) return false;
+  host.playRange(c.start, c.end, loopClip, t < c.end - 0.05 ? Math.max(t, c.start) : c.start);
+  return true;
 }
 
 export function acceptClip(id: string): void {
   updateClip(id, { status: "accepted" });
 }
 
+/** Accept every suggestion on the video now shown. */
 export function acceptAll(): void {
   const s = getState();
   if (!s.project) return;
-  setClips(s.project.clips.map((c) => (isSuggested(c) ? { ...c, status: "accepted" as const } : c)));
+  const here = s.currentId;
+  setClips(s.project.clips.map((c) => (isSuggested(c) && c.videoId === here ? { ...c, status: "accepted" as const } : c)));
 }
 
 /** Review step: accept (or reject) the selected suggestion and show the next one. */
